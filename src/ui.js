@@ -1,6 +1,6 @@
 import {formatValue, factFieldKey, matchesFactFilters, tableColumnEntries, statementEntries, factsForSelection} from './engine.js';
 
-export function createUI(host, {onViewChange = () => {}} = {}) {
+export function createUI(host, {onViewChange = () => {}, onExpandChange = () => {}} = {}) {
   const filterMenu = (id, label, description = '') => `
     <details id="${id}" class="filter-menu">
       <summary><span>${label}</span><span class="filter-summary">All</span></summary>
@@ -39,8 +39,10 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
 
       <section class="workspace" aria-label="Workbench">
         <div class="primary-view">
+          <div class="graph-header" aria-hidden="true"></div>
           <div class="network-tools">
             <button id="fit" type="button">Fit view</button>
+            <button id="expand-graph" type="button" aria-pressed="false" aria-controls="network">Expand</button>
           </div>
 
           <div id="network" class="view-panel" role="tabpanel" aria-labelledby="network-tab">
@@ -54,7 +56,7 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
             </table>
             <div class="pagination"><button type="button" disabled>Previous</button><button type="button" disabled>Next</button><span>Page 1 of 1 · 0 facts</span></div>
           </div>
-          <footer><span id="counts">0 / 0 statements · 0 subjects · 0 properties · 0 values</span><span>Drag to pan · Scroll to zoom · Click to inspect</span></footer>
+          <footer><span id="counts">0 / 0 statements · 0 subjects · 0 properties · 0 values</span></footer>
         </div>
         <aside class="sidebar" aria-label="Workbench options">
           <div class="sidebar-selector">
@@ -83,7 +85,7 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
               </div>
             </section>
             <section id="inspector-panel" aria-label="Inspector">
-              <p id="inspection-hint">Click a node, label, or connection to inspect. Ctrl-click adds or removes selections.</p>
+              <p id="inspection-hint">Click a node, label, or edge to inspect. Ctrl-click adds or removes selections.</p>
               <div id="inspector"></div>
             </section>
           <section id="layout-panel" class="layout-panel" aria-label="Layout" hidden>
@@ -105,7 +107,6 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
                   <label>Crossing passes<input id="passes" type="number" required min="1" max="48" value="24"></label>
                 </div>
                 <label class="check-option" id="longest-option"><input id="longest-top-down" type="checkbox" checked> Place longest-path ranks from the top</label>
-                <p class="option-help">Layering chooses ranks; crossing reduction orders nodes; coordinates set their positions. Topological layering uses matching topological coordinates.</p>
               </fieldset>
               <fieldset id="grid-options" hidden disabled><legend>Grid lanes</legend>
                 <div class="layout-grid"><label>Lane assignment<select id="lane"><option value="greedy">Greedy — fast</option><option value="optimal">Optimal — small graphs</option></select></label></div>
@@ -120,7 +121,7 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
                 <label>Subject label size<input id="subject-label-size" type="number" required min="7" max="32" value="12"></label>
                 <label>Value label size<input id="value-label-size" type="number" required min="7" max="32" value="12"></label>
                 <label>Property label size<input id="property-label-size" type="number" required min="7" max="32" value="12"></label>
-              </div><label class="check-option"><input id="scale-labels-with-zoom" type="checkbox"> Scale labels with zoom</label><p class="option-help">Unchecked: all label sizes stay fixed on screen. Checked: all labels grow and shrink with the graph.</p><p class="option-help">Direct connections bypass routing bends. Separate facts remain separate connections. Labels avoid nodes and other labels.</p></fieldset>
+              </div><label class="check-option"><input id="scale-labels-with-zoom" type="checkbox"> Scale labels with zoom</label></fieldset>
               <div class="layout-actions"><button id="layout-reset" type="button">Reset layout</button></div>
             </form>
           </section>
@@ -136,7 +137,7 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
   const get = id => host.querySelector('#' + id);
   const controls = Object.fromEntries([
     'sample', 'add-data', 'files', 'datasets', 'query', 'property', 'tag', 'references',
-    'reset', 'layout', 'network-view', 'fit', 'network', 'table',
+    'reset', 'layout', 'network-view', 'fit', 'expand-graph', 'network', 'table',
     'counts', 'notice', 'error', 'inspector', 'inspection-hint',
     'sidebar-view', 'layout-toggle', 'statements', 'statement-modes',
     'layout-panel', 'layout-form', 'layout-summary', 'layout-status', 'layout-reset',
@@ -146,10 +147,12 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
   ].map(id => [id, get(id)]));
 
   function setView(view) {
+    if (view !== 'network' && host.classList.contains('graph-expanded')) setExpanded(false);
     const network = view === 'network';
     get('network').hidden = !network;
     get('table').hidden = network;
     host.querySelector('.network-tools').hidden = !network;
+    host.querySelector('.graph-header').hidden = !network;
     for (const name of ['network', 'table']) {
       const tab = get(name + '-tab');
       const active = name === view;
@@ -159,6 +162,20 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
     }
     onViewChange(view);
   }
+
+  let scrollTop = 0;
+  function setExpanded(expanded) {
+    if (expanded === host.classList.contains('graph-expanded')) return;
+    if (expanded) scrollTop = window.scrollY;
+    host.classList.toggle('graph-expanded', expanded);
+    document.documentElement.classList.toggle('graph-expanded-active', expanded);
+    controls['expand-graph'].textContent = expanded ? 'Collapse' : 'Expand';
+    controls['expand-graph'].setAttribute('aria-pressed', String(expanded));
+    for (const name of ['property', 'tag', 'references']) controls[name].open = false;
+    if (!expanded) window.scrollTo(0, scrollTop);
+    onExpandChange(expanded);
+  }
+  controls['expand-graph'].addEventListener('click', () => setExpanded(!host.classList.contains('graph-expanded')));
 
   for (const name of ['network', 'table']) {
     const tab = get(name + '-tab');
@@ -195,8 +212,14 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
   document.addEventListener('click', event => {
     for (const menu of menus) if (!event.composedPath().includes(menu)) menu.open = false;
   });
-  host.addEventListener('keydown', event => {
+  document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
+    if (host.classList.contains('graph-expanded')) {
+      setExpanded(false);
+      controls['expand-graph'].focus();
+      event.preventDefault();
+      return;
+    }
     for (const menu of menus) if (menu.open) {
       menu.open = false;
       menu.querySelector('summary').focus();
@@ -226,7 +249,7 @@ export function createUI(host, {onViewChange = () => {}} = {}) {
   }
   for (const name of ['layout', 'layering', 'decross', 'lane']) controls[name].addEventListener('change', updateLayoutFields);
   updateLayoutFields();
-  return {...controls, setView, setSidebar, updateLayoutFields};
+  return {...controls, setView, setSidebar, setExpanded, updateLayoutFields};
 }
 
 export function renderSources(host, sources, onRemove) {

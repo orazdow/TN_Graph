@@ -213,10 +213,11 @@ export class NetworkRenderer {
         this.resize();
       };
       p.draw = () => this.draw(p);
-      const inside = () => !host.hidden && p.mouseX >= 0 && p.mouseY >= 0 && p.mouseX < p.width && p.mouseY < p.height;
+      const inside = event => !host.hidden && (!event?.target || this.canvasHost.contains(event.target)) &&
+        p.mouseX >= 0 && p.mouseY >= 0 && p.mouseX < p.width && p.mouseY < p.height;
       p.mouseMoved = () => this.updateCursor();
-      p.mousePressed = () => {
-        if (!inside() || !p.mouseButton.left) return;
+      p.mousePressed = event => {
+        if (!inside(event) || !p.mouseButton.left) return;
         this.pan = {x: p.mouseX, y: p.mouseY, camera: {...this.camera}, moved: false,
           background: !this.hit(this.world(p.mouseX, p.mouseY))};
         this.updateCursor();
@@ -234,12 +235,12 @@ export class NetworkRenderer {
       };
       p.mouseReleased = event => {
         if (!this.pan) return;
-        if (!this.pan.moved && inside()) this.onSelect(this.hit(this.world(p.mouseX, p.mouseY)), Boolean(event?.ctrlKey || event?.metaKey));
+        if (!this.pan.moved && inside(event)) this.onSelect(this.hit(this.world(p.mouseX, p.mouseY)), Boolean(event?.ctrlKey || event?.metaKey));
         this.pan = null;
         this.updateCursor();
       };
       p.mouseWheel = event => {
-        if (!inside()) return;
+        if (!inside(event)) return;
         const before = this.world(p.mouseX, p.mouseY);
         const zoom = Math.max(.01, Math.min(5, this.camera.zoom * Math.exp(-event.deltaY * .001)));
         this.camera = {zoom, x: p.mouseX - p.width / 2 - before.x * zoom, y: p.mouseY - p.height / 2 - before.y * zoom};

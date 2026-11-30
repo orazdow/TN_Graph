@@ -5,6 +5,8 @@ import {DEFAULT_LAYOUT, normalizeLayout, requestLayout} from './layout.js';
 import {createUI, renderSources, renderFilterOptions, renderTable, renderInspector, renderSubjectInspector, renderSelectionInspector, renderStatements} from './ui.js';
 
 const DEFAULT_SAMPLE = './samples/construction/engineering-smallest-2.json';
+const SHOW_DEV_TEXT = false;
+const SHOW_APPLICATION_HEADER = true;
 
 const engine = new Engine();
 let layoutRevision = 0;
@@ -12,7 +14,12 @@ let layoutOptions = {...DEFAULT_LAYOUT};
 let graphViewport;
 let appearance = {edgeStyle: 'curved', subjectLabelSize: 12, valueLabelSize: 12, propertyLabelSize: 12, scaleLabelsWithZoom: false};
 let network;
-const ui = createUI(document.querySelector('#app'), {onViewChange() { network?.resize(); }});
+const ui = createUI(document.querySelector('#app'), {
+  onViewChange() { network?.resize(); },
+  onExpandChange() { network?.resize(); network?.fit(); },
+});
+ui['layout-status'].hidden = !SHOW_DEV_TEXT;
+document.querySelector('#app > .header').hidden = !SHOW_APPLICATION_HEADER;
 let selection = [];
 let inspectedFactId = null;
 let page = 0;

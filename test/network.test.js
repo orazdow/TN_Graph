@@ -59,6 +59,9 @@ test('p5 2 primary-button drag pans; clicks select and secondary buttons do not 
   let renderer;
   try {
     renderer = new NetworkRenderer(host, {p5: P5Stub, onSelect: (value, multiple) => { selected.push(value); modifiers.push(multiple); }});
+    renderer.canvasHost.contains = target => target === 'canvas';
+    pointer.mousePressed({target: 'floating button'});
+    assert.equal(renderer.pan, undefined, 'floating controls must not start a canvas gesture');
     renderer.camera = {x: 12, y: 24, zoom: .5};
     pointer.mouseMoved();
     assert.equal(renderer.canvasHost.style.cursor, 'default');
