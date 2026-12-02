@@ -285,6 +285,31 @@ ui['statement-modes'].addEventListener('click', event => {
   renderSelection();
 });
 ui.fit.addEventListener('click', () => network.fit());
+ui['export-graph'].addEventListener('click', async () => {
+  try {
+    const blob = new Blob([network.serializeSvg()], {type: 'image/svg+xml'});
+    if (window.showSaveFilePicker) {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: 'tn-graph.svg',
+        types: [{description: 'SVG image', accept: {'image/svg+xml': ['.svg']}}],
+      });
+      const file = await handle.createWritable();
+      await file.write(blob);
+      await file.close();
+    } else {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tn-graph.svg';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') showError('Cannot export SVG: ' + error.message);
+  }
+});
 let resizeTimer;
 const layoutResizeObserver = new ResizeObserver(() => {
   if (!layoutOptions.autoRankGap || layoutOptions.algorithm !== 'sugiyama' ||

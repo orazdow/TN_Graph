@@ -360,6 +360,18 @@ export class NetworkRenderer {
   setSelection(selection) { this.selection = selection; this.redraw(); }
   redraw() { if (!this.destroyed) this.draw(); }
 
+  serializeSvg() {
+    const svg = this.svg.cloneNode(true);
+    svg.setAttribute('xmlns', SVG_NAMESPACE);
+    svg.setAttribute('width', this.width);
+    svg.setAttribute('height', this.height);
+    svg.removeAttribute('class');
+    svg.removeAttribute('style');
+    svg.querySelector('text[aria-hidden="true"]').remove();
+    svg.prepend(svgElement('rect', {width: this.width, height: this.height, fill: '#f6f8fa'}));
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
+  }
+
   resize() {
     if (this.destroyed) return;
     if (!this.updateSize()) { this.pointer = null; this.cancelPan(); return; }

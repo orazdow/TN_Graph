@@ -43,6 +43,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
           <div class="network-tools">
             <button id="fit" type="button">Fit view</button>
             <button id="expand-graph" type="button" aria-pressed="false" aria-controls="network">Expand</button>
+            <button id="export-graph" type="button">Export</button>
           </div>
 
           <div id="network" class="view-panel" role="tabpanel" aria-labelledby="network-tab">
@@ -137,7 +138,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
   const get = id => host.querySelector('#' + id);
   const controls = Object.fromEntries([
     'sample', 'add-data', 'files', 'datasets', 'query', 'property', 'tag', 'references',
-    'reset', 'layout', 'network-view', 'fit', 'expand-graph', 'network', 'table',
+    'reset', 'layout', 'network-view', 'fit', 'expand-graph', 'export-graph', 'network', 'table',
     'counts', 'notice', 'error', 'inspector', 'inspection-hint',
     'sidebar-view', 'layout-toggle', 'statements', 'statement-modes',
     'layout-panel', 'layout-form', 'layout-summary', 'layout-status', 'layout-reset',
