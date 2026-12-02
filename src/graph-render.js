@@ -146,6 +146,7 @@ export function placeEdgeLabels(items, obstacles, fontSize) {
   const occupied = [...obstacles];
   const labels = [];
   for (const item of items) {
+    const height = item.height ?? fontSize;
     const center = midpoint(item.points);
     if (!center) continue;
     const segments = item.points.slice(1).map((b, index) => {
@@ -161,7 +162,7 @@ export function placeEdgeLabels(items, obstacles, fontSize) {
       for (const offset of [fontSize, -fontSize, fontSize * 2.2, -fontSize * 2.2, fontSize * 4, -fontSize * 4]) {
         const x = segment.point.x + nx * offset;
         const y = segment.point.y + ny * offset;
-        const box = {x: x - item.width / 2 - 3, y: y - fontSize / 2 - 3, width: item.width + 6, height: fontSize + 6};
+        const box = {x: x - item.width / 2 - 3, y: y - height / 2 - 3, width: item.width + 6, height: height + 6};
         if (!occupied.some(obstacle => overlaps(box, obstacle))) { found = {...item, x, y, box}; break; }
       }
       if (found) break;
@@ -449,8 +450,7 @@ export class NetworkRenderer {
       return {edge, points: this.paths.get(edge.id).points, width: this.measurement.getComputedTextLength(),
         height: this.measurement.getBBox().height};
     });
-    const labelHeight = items.reduce((height, item) => Math.max(height, item.height), fontSize);
-    for (const label of placeEdgeLabels(items, obstacles, labelHeight)) {
+    for (const label of placeEdgeLabels(items, obstacles, fontSize)) {
       const {box} = label;
       const group = svgElement('g', {'data-fact-id': label.edge.factId});
       group.append(svgElement('rect', {x: box.x, y: box.y, width: box.width, height: box.height,
