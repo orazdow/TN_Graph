@@ -43,6 +43,11 @@ are retained as metadata. The former simple JSON file format is no longer used.
 --rendering: SVG elements display the graph using the calculated geometry.
 The renderer handles panning, zooming, labels, and clicking nodes or edges for
 inspection. d3-dag supplies layout calculations in a worker.
+SVG export modes: Static preserves the appearance; Interactive adds click
+highlighting and tooltips without scripts; JS interactive also embeds drag-to-pan,
+scroll-to-zoom, and Ctrl-click (or Command-click) multi-selection.
+Click the background to clear interactive selections.
+Open JS-interactive SVGs directly in a browser to run their controls.
 
 concept:
 

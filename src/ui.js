@@ -123,6 +123,9 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
                 <label>Value label size<input id="value-label-size" type="number" required min="7" max="32" value="12"></label>
                 <label>Property label size<input id="property-label-size" type="number" required min="7" max="32" value="12"></label>
               </div><label class="check-option"><input id="scale-labels-with-zoom" type="checkbox"> Scale labels with zoom</label></fieldset>
+              <fieldset><legend>Export</legend><div class="layout-grid">
+                <label>SVG interactivity<select id="svg-interactivity"><option value="static">Static</option><option value="interactive" selected>Interactive</option><option value="js-interactive">JS interactive</option></select></label>
+              </div></fieldset>
               <div class="layout-actions"><button id="layout-reset" type="button">Reset layout</button></div>
             </form>
           </section>
@@ -145,6 +148,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
     'direction', 'layering', 'decross', 'coord', 'passes', 'node-gap', 'rank-gap', 'auto-rank-gap', 'rank-gap-status',
     'sugiyama-options', 'grid-options', 'longest-option', 'longest-top-down',
     'lane', 'compressed', 'bidirectional', 'lane-top-down', 'edge-style', 'subject-label-size', 'value-label-size', 'property-label-size', 'scale-labels-with-zoom',
+    'svg-interactivity',
   ].map(id => [id, get(id)]));
 
   function setView(view) {

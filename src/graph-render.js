@@ -183,6 +183,192 @@ function svgElement(tag, attributes = {}) {
   return element;
 }
 
+// Standalone SVG interactions use links and CSS, without an embedded script.
+function addSvgInteractions(svg, graph, selection, zoom, scripted = false) {
+  const definitions = svgElement('defs');
+  const style = svgElement('style');
+  const selected = Array.isArray(selection) ? selection : selection ? [selection] : [];
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const facts = new Map();
+  for (const edge of graph.edges) {
+    if (!facts.has(edge.factId)) facts.set(edge.factId, []);
+    facts.get(edge.factId).push(edge);
+  }
+  const choices = [
+    ...graph.nodes.filter(node => !node.factId).map(node => ({subjectId: node.id})),
+    ...[...facts.keys()].map(factId => ({factId})),
+  ];
+  const elements = [...svg.querySelectorAll('[data-layer]')].flatMap(layer => [...layer.children]);
+  const rules = ['a { cursor: pointer; text-decoration: none; }'];
+  const initial = [];
+  for (const [index, choice] of choices.entries()) {
+    const id = 'tn-selection-' + index;
+    definitions.append(svgElement('g', {id}));
+    const edges = choice.factId ? facts.get(choice.factId)
+      : graph.edges.filter(edge => edge.source === choice.subjectId || edge.target === choice.subjectId);
+    const factIds = new Set(edges.map(edge => edge.factId));
+    const nodeIds = new Set(choice.factId ? edges.flatMap(edge => [edge.source, edge.target]) : [choice.subjectId]);
+    const prefixes = [scripted ? `svg[data-selections~="${id}"]` : `svg:has(#${id}:target)`];
+    if (selected.some(item => choice.factId ? item.factId === choice.factId : item.subjectId === choice.subjectId)) {
+      initial.push(id);
+      if (!scripted) prefixes.push('svg:not(:has(:target))');
+    }
+    const targets = suffixes => prefixes.flatMap(prefix => suffixes.map(suffix => `${prefix} .tn-${index}${suffix}`)).join(',');
+    rules.push(`${targets([':is(circle, rect)'])} { stroke: #bd581d; stroke-width: 3; }`,
+      `${targets([' > path'])} { stroke: #bd581d; stroke-width: ${2.4 / Math.max(.5, zoom)}; }`,
+      `${targets([' > polygon'])} { fill: #bd581d; }`,
+      `${targets([' > text', ':is(text)'])} { fill: #9e4214; }`);
+    for (const element of elements) {
+      const nodeId = element.getAttribute('data-node-id');
+      const factId = element.getAttribute('data-fact-id');
+      if (nodeId ? nodeIds.has(nodeId) : factIds.has(factId)) element.classList.add('tn-' + index);
+    }
+  }
+  for (const element of elements) {
+    const node = nodes.get(element.getAttribute('data-node-id'));
+    const choice = node ? node.factId ? {factId: node.factId} : {subjectId: node.id}
+      : {factId: element.getAttribute('data-fact-id')};
+    const index = choices.findIndex(item => choice.factId ? item.factId === choice.factId : item.subjectId === choice.subjectId);
+    const link = svgElement('a', {href: '#tn-selection-' + index});
+    const title = svgElement('title');
+    const edge = facts.get(choice.factId)?.[0];
+    title.textContent = node?.label ?? `${nodes.get(edge.source).label} - ${edge.label} = ${nodes.get(edge.target).label}`;
+    element.before(link);
+    link.append(title, element);
+    if (element.matches('circle, rect')) {
+      element.setAttribute('stroke', '#fff');
+      element.setAttribute('stroke-width', 1.5);
+    } else if (element.matches('text')) element.setAttribute('fill', '#233b49');
+    else {
+      const path = element.querySelector('path');
+      if (path) {
+        const hitArea = svgElement('path', {d: path.getAttribute('d'), fill: 'none', stroke: 'transparent',
+          'stroke-width': 8, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'stroke'});
+        link.insertBefore(hitArea, element);
+        const color = graph.edges.find(edge => edge.id === element.getAttribute('data-edge-id')).kind === 'reference' ? '#50869d' : '#91a3af';
+        path.setAttribute('stroke', color);
+        path.setAttribute('stroke-width', 1 / Math.max(.5, zoom));
+        element.querySelector('polygon').setAttribute('fill', color);
+      } else element.querySelector('text').setAttribute('fill', '#506171');
+    }
+  }
+  definitions.append(svgElement('g', {id: 'tn-clear'}));
+  const clear = svgElement('a', {href: '#tn-clear', 'aria-label': 'Clear selection'});
+  const background = svg.firstElementChild;
+  background.before(clear);
+  clear.append(background);
+  style.textContent = rules.join('\n');
+  svg.prepend(definitions, style);
+  if (scripted) svg.setAttribute('data-selections', initial.join(' '));
+}
+
+function svgSelection() {
+  const svg = document.documentElement;
+  const selected = new Set((svg.getAttribute('data-selections') || '').split(' ').filter(Boolean));
+  svg.addEventListener('click', event => {
+    if (event.button !== 0) return;
+    const link = event.target.closest('a[href^="#tn-"]');
+    if (!link) return;
+    event.preventDefault();
+    const id = link.getAttribute('href').slice(1);
+    if (id === 'tn-clear') selected.clear();
+    else if (event.ctrlKey || event.metaKey) {
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+    } else {
+      selected.clear();
+      selected.add(id);
+    }
+    svg.setAttribute('data-selections', [...selected].join(' '));
+  });
+}
+
+// This function is embedded in JS-interactive exports and has no app dependencies.
+function svgPanZoom() {
+  const svg = document.documentElement;
+  const box = svg.viewBox.baseVal;
+  const background = svg.querySelector('[data-export-background]');
+  let pan = null, zoom = 1, suppressClick = false;
+  svg.style.touchAction = 'none';
+  svg.style.userSelect = 'none';
+  svg.style.cursor = 'grab';
+  const point = (event, matrix = svg.getScreenCTM().inverse()) => {
+    const p = svg.createSVGPoint();
+    p.x = event.clientX;
+    p.y = event.clientY;
+    return p.matrixTransform(matrix);
+  };
+  const update = () => {
+    for (const key of ['x', 'y', 'width', 'height']) background.setAttribute(key, box[key]);
+  };
+  const cancelPan = () => {
+    const id = pan?.id;
+    pan = null;
+    svg.removeAttribute('data-dragging');
+    svg.style.cursor = 'grab';
+    if (id !== undefined && svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
+  };
+  svg.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.isPrimary === false || pan) return;
+    suppressClick = false;
+    const matrix = svg.getScreenCTM().inverse();
+    pan = {id: event.pointerId, matrix, point: point(event, matrix), x: box.x, y: box.y,
+      clientX: event.clientX, clientY: event.clientY, moved: false};
+  });
+  window.addEventListener('pointermove', event => {
+    if (!pan || event.pointerId !== pan.id) return;
+    if (!pan.moved && Math.hypot(event.clientX - pan.clientX, event.clientY - pan.clientY) <= 4) return;
+    if (!pan.moved) {
+      pan.moved = true;
+      svg.setPointerCapture(event.pointerId);
+      svg.setAttribute('data-dragging', '');
+      svg.style.cursor = 'grabbing';
+    }
+    const p = point(event, pan.matrix);
+    box.x = pan.x - (p.x - pan.point.x);
+    box.y = pan.y - (p.y - pan.point.y);
+    update();
+    event.preventDefault();
+  });
+  window.addEventListener('pointerup', event => {
+    if (!pan || event.pointerId !== pan.id) return;
+    suppressClick = pan.moved;
+    cancelPan();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    svg.addEventListener(type, event => { if (pan?.id === event.pointerId) cancelPan(); });
+  }
+  window.addEventListener('blur', cancelPan);
+  svg.addEventListener('click', event => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressClick = false;
+  }, true);
+  svg.addEventListener('dragstart', event => event.preventDefault());
+  svg.addEventListener('wheel', event => {
+    event.preventDefault();
+    cancelPan();
+    const p = point(event);
+    const next = Math.max(.05, Math.min(20, zoom * Math.exp(-event.deltaY * .001)));
+    const factor = zoom / next;
+    box.x = p.x + (box.x - p.x) * factor;
+    box.y = p.y + (box.y - p.y) * factor;
+    box.width *= factor;
+    box.height *= factor;
+    zoom = next;
+    update();
+  }, {passive: false});
+}
+
+function addSvgScripts(svg) {
+  const style = svgElement('style');
+  style.textContent = 'a[aria-label="Clear selection"] { cursor: grab; } svg[data-dragging] a { cursor: grabbing; }';
+  const script = svgElement('script');
+  script.textContent = '(' + svgSelection.toString() + ')();\n(' + svgPanZoom.toString() + ')();';
+  svg.append(style, script);
+}
+
 export class NetworkRenderer {
   constructor(host, {onSelect} = {}) {
     this.host = host;
@@ -360,7 +546,8 @@ export class NetworkRenderer {
   setSelection(selection) { this.selection = selection; this.redraw(); }
   redraw() { if (!this.destroyed) this.draw(); }
 
-  serializeSvg() {
+  serializeSvg(interactivity = 'interactive') {
+    if (!['static', 'interactive', 'js-interactive'].includes(interactivity)) throw new Error('Unknown SVG interactivity mode');
     const svg = this.svg.cloneNode(true);
     svg.setAttribute('xmlns', SVG_NAMESPACE);
     svg.setAttribute('width', this.width);
@@ -368,7 +555,9 @@ export class NetworkRenderer {
     svg.removeAttribute('class');
     svg.removeAttribute('style');
     svg.querySelector('text[aria-hidden="true"]').remove();
-    svg.prepend(svgElement('rect', {width: this.width, height: this.height, fill: '#f6f8fa'}));
+    svg.prepend(svgElement('rect', {width: this.width, height: this.height, fill: '#f6f8fa', 'data-export-background': ''}));
+    if (interactivity !== 'static') addSvgInteractions(svg, this.graph, this.selection, this.camera.zoom, interactivity === 'js-interactive');
+    if (interactivity === 'js-interactive') addSvgScripts(svg);
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
   }
 

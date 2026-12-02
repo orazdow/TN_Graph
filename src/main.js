@@ -259,6 +259,7 @@ function applyLayout({appearanceOnly = false, preserveCamera = false} = {}) {
   else render({preserveCamera});
 }
 ui['layout-form'].addEventListener('input', event => {
+  if (event.target.id === 'svg-interactivity') return;
   clearTimeout(layoutTimer);
   const appearanceOnly = ['edge-style', 'subject-label-size', 'value-label-size',
     'property-label-size', 'scale-labels-with-zoom'].includes(event.target.id);
@@ -287,7 +288,7 @@ ui['statement-modes'].addEventListener('click', event => {
 ui.fit.addEventListener('click', () => network.fit());
 ui['export-graph'].addEventListener('click', async () => {
   try {
-    const blob = new Blob([network.serializeSvg()], {type: 'image/svg+xml'});
+    const blob = new Blob([network.serializeSvg(ui['svg-interactivity'].value)], {type: 'image/svg+xml'});
     if (window.showSaveFilePicker) {
       const handle = await window.showSaveFilePicker({
         suggestedName: 'tn-graph.svg',
