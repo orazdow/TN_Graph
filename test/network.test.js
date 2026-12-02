@@ -166,6 +166,8 @@ test('selection recolors SVG shapes and puts selected edges last without changin
   assert.equal(shape(renderer, 't').getAttribute('stroke'), '#bd581d');
   renderer.setSelection(null);
   assert.equal(shape(renderer, 's').getAttribute('stroke-width'), '1.5');
+  assert.ok(renderer.edgeLabelLayer.children.every(group => group.children[1].getAttribute('fill') === '#506171'));
+  assert.equal(renderer.nodeLabelLayer.children.length, 3);
   assert.equal(graph.edges.length, 3);
 });
 
@@ -179,15 +181,30 @@ test('redraw and filtering remove stale SVG shapes without accumulating elements
   for (let index = 0; index < 4; index++) renderer.redraw();
   assert.equal(renderer.edgeLayer.children.length, 3);
   assert.equal(renderer.nodeLayer.children.length, 3);
+  assert.equal(renderer.nodeLabelLayer.children.length, 3);
+  const oldValueLabel = renderer.nodeLabelLayer.children[2];
   const filtered = {nodes: graph.nodes.filter(node => node.id !== 'v'), edges: [graph.edges[2]]};
   renderer.setGraph(filtered, geometry, {fit: false});
   assert.equal(renderer.edgeLayer.children.length, 1);
   assert.equal(renderer.nodeLayer.children.length, 2);
   assert.equal(renderer.paths.size, 1);
+  assert.equal(oldValueLabel.parentElement, null);
+  assert.equal(renderer.nodeLabelLayer.children.length, 2);
+  assert.ok(renderer.labelHits.every(hit => hit.selection.factId !== 'f'));
+  assert.ok(renderer.edgeLabelLayer.children.every(group => group.getAttribute('data-fact-id') === 'g'));
+  assert.equal(renderer.hit(geometry.positions.get('v')), null);
+  renderer.setAppearance({subjectLabelSize: 20, propertyLabelSize: 16});
+  renderer.setSelection({factId: 'g'});
+  assert.ok(renderer.edgeLabelLayer.children.every(group => group.children[1].getAttribute('fill') === '#9e4214'));
+  assert.ok(renderer.nodeLabelLayer.children.every(label => Math.abs(Number(label.getAttribute('font-size')) - 20 / camera.zoom) < 1e-10));
+  assert.ok(renderer.labelHits.every(hit => hit.selection.factId !== 'f'));
   renderer.setGraph({nodes: [], edges: []}, {positions: new Map(), routes: new Map()});
   assert.equal(emptyState.hidden, false);
   assert.equal(renderer.edgeLayer.children.length, 0);
   assert.equal(renderer.nodeLayer.children.length, 0);
+  assert.equal(renderer.nodeLabelLayer.children.length, 0);
+  assert.equal(renderer.edgeLabelLayer.children.length, 0);
+  assert.equal(renderer.labelHits.length, 0);
   assert.deepEqual(renderer.camera, {x: 0, y: 0, zoom: 1});
 });
 

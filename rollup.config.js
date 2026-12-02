@@ -16,10 +16,8 @@ function browserAssets() {
       };
       await emit('index.html', 'index.html', value => value.toString()
         .replace('./src/ui.css', './ui.css')
-        .replace('./node_modules/p5/lib/p5.min.js', './p5.min.js')
         .replace('./dist/main.js', './main.js'));
       await emit('src/ui.css', 'ui.css');
-      await emit('node_modules/p5/lib/p5.min.js', 'p5.min.js');
       const copySamples = async directory => {
         this.addWatchFile(directory);
         for (const entry of await readdir(directory, {withFileTypes: true})) {

@@ -98,7 +98,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
                 <label>Rank separation<input id="rank-gap" type="number" required min="0" max="300" value="70" step="5"></label>
               </div>
               <label class="check-option"><input id="auto-rank-gap" type="checkbox" checked> Automatic rank separation</label>
-              <p id="rank-gap-status" class="option-help">Adjusts layered spacing to the graph and available canvas.</p>
+              <p id="rank-gap-status" class="option-help">Adjusts layered spacing to the graph and available space.</p>
               <fieldset id="sugiyama-options"><legend>Sugiyama stages</legend>
                 <div class="layout-grid">
                   <label>Layering<select id="layering"><option value="simplex">Simplex — shorter edges</option><option value="longest-path">Longest path — fewer ranks</option><option value="topological">Topological — one node per rank</option></select></label>

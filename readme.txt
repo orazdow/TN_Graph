@@ -40,10 +40,9 @@ file objects, and unit conversion are not supported by the text parser.
 Native JSON is read from its structured fields; original records and statements
 are retained as metadata. The former simple JSON file format is no longer used.
 
---rendering: p5 draws the graph on an HTML canvas using the calculated geometry.
-It handles panning, zooming, labels, and clicking nodes or edges for inspection.
-Layout runs in a worker. The rendering library is p5, not d3.js; d3-dag supplies
-the layout calculations.
+--rendering: SVG elements display the graph using the calculated geometry.
+The renderer handles panning, zooming, labels, and clicking nodes or edges for
+inspection. d3-dag supplies layout calculations in a worker.
 
 concept:
 
@@ -71,4 +70,4 @@ embed it in an iframe inside an ipynb notebook. A small embedding interface and
 host bridge would let Python send new data and receive selection events, keeping
 the display live as the data changes. This integration is not implemented yet;
 the current entry point starts the standalone workbench. The host must support
-the JavaScript modules, canvas, and layout worker used by the graph.
+the JavaScript modules, SVG, and layout worker used by the graph.

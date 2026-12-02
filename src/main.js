@@ -33,7 +33,7 @@ let filterChoices = {subject: null, property: null, value: null, tag: null};
 let referenceProperties = null;
 const filterMenus = ['property', 'tag', 'references'];
 let filterValues = {property: [], tag: [], references: []};
-network = new NetworkRenderer(ui.network, {p5: window.p5, onSelect: select});
+network = new NetworkRenderer(ui.network, {onSelect: select});
 
 function showError(message = '') {
   ui.error.textContent = message;
