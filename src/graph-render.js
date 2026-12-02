@@ -28,7 +28,7 @@ export function createGraph(snapshot, facts, {includeLiterals = false, filtered 
 
 // Connection geometry, picking, and label placement.
 
-/** Canvas commands and sampled geometry share one path for drawing and picking. */
+// Path commands and sampled points share the same geometry.
 function distinct(points) {
   return points.filter((point, index) => !index || Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y) > 1e-6);
 }
@@ -110,14 +110,8 @@ export function buildEdgePaths(graph, geometry, style) {
   return paths;
 }
 
-export function strokePath(context, commands) {
-  context.beginPath();
-  for (const [command, ...values] of commands) {
-    if (command === 'M') context.moveTo(...values);
-    else if (command === 'L') context.lineTo(...values);
-    else context.quadraticCurveTo(...values);
-  }
-  context.stroke();
+export function svgPathData(commands) {
+  return commands.map(command => command.join(' ')).join(' ');
 }
 
 export function midpoint(points) {
@@ -177,11 +171,19 @@ export function placeEdgeLabels(items, obstacles, fontSize) {
   return labels;
 }
 
-// p5 drawing and interaction.
+// SVG drawing and pointer interaction.
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-/** p5 draws geometry supplied by the layout. It never owns or edits TN facts. */
+function svgElement(tag, attributes = {}) {
+  const element = document.createElementNS(SVG_NAMESPACE, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value != null) element.setAttribute(name, value);
+  }
+  return element;
+}
+
 export class NetworkRenderer {
-  constructor(host, {p5, onSelect}) {
+  constructor(host, {onSelect} = {}) {
     this.host = host;
     this.onSelect = onSelect;
     this.graph = {nodes: [], edges: []};
@@ -195,73 +197,120 @@ export class NetworkRenderer {
     this.paths = new Map();
     this.labelHits = [];
     this.camera = {x: 0, y: 0, zoom: 1};
+    this.width = 0;
+    this.height = 0;
     this.needsFit = true;
-    this.ready = false;
-    this.canvasHost = document.createElement('div');
-    this.canvasHost.className = 'network-canvas';
-    host.append(this.canvasHost);
+    this.destroyed = false;
+    this.pointer = null;
+    this.pan = null;
+    this.events = new AbortController();
     this.emptyState = host.querySelector('.empty-state');
-    this.sketch = new p5(p => {
-      this.p = p;
-      p.setup = () => {
-        const canvas = p.createCanvas(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
-        canvas.elt.setAttribute('aria-label', 'Truenumber network. Use the Table view for keyboard inspection of all facts.');
-        p.pixelDensity(1);
-        p.textFont('system-ui');
-        p.noLoop();
-        this.ready = true;
-        this.resize();
-      };
-      p.draw = () => this.draw(p);
-      const inside = event => !host.hidden && (!event?.target || this.canvasHost.contains(event.target)) &&
-        p.mouseX >= 0 && p.mouseY >= 0 && p.mouseX < p.width && p.mouseY < p.height;
-      p.mouseMoved = () => this.updateCursor();
-      p.mousePressed = event => {
-        if (!inside(event) || !p.mouseButton.left) return;
-        this.pan = {x: p.mouseX, y: p.mouseY, camera: {...this.camera}, moved: false,
-          background: !this.hit(this.world(p.mouseX, p.mouseY))};
-        this.updateCursor();
-        return false;
-      };
-      p.mouseDragged = () => {
-        if (!this.pan) return;
-        const dx = p.mouseX - this.pan.x, dy = p.mouseY - this.pan.y;
+    this.svg = svgElement('svg', {class: 'network-svg', width: '100%', height: '100%',
+      role: 'img', 'aria-label': 'Truenumber network. Use the Table view for keyboard inspection of all facts.',
+      'font-family': 'system-ui'});
+    this.viewport = svgElement('g');
+    this.edgeLayer = svgElement('g', {'data-layer': 'edges'});
+    this.edgeLabelLayer = svgElement('g', {'data-layer': 'edge-labels'});
+    this.nodeLayer = svgElement('g', {'data-layer': 'nodes'});
+    this.nodeLabelLayer = svgElement('g', {'data-layer': 'node-labels'});
+    this.viewport.append(this.edgeLayer, this.edgeLabelLayer, this.nodeLayer, this.nodeLabelLayer);
+    this.measurement = svgElement('text', {visibility: 'hidden', 'pointer-events': 'none',
+      'aria-hidden': 'true', 'dominant-baseline': 'central'});
+    this.svg.append(this.measurement, this.viewport);
+    host.append(this.svg);
+    const {signal} = this.events;
+    this.svg.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || event.isPrimary === false || this.pan) return;
+      const point = this.pointerPoint(event);
+      if (!this.inside(point)) return;
+      this.pointer = {clientX: event.clientX, clientY: event.clientY};
+      this.pan = {id: event.pointerId, x: point.x, y: point.y, camera: {...this.camera}, moved: false,
+        background: !this.hit(this.world(point.x, point.y))};
+      this.svg.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      this.updateCursor();
+    }, {signal});
+    this.svg.addEventListener('pointermove', event => {
+      if (event.isPrimary === false || (this.pan && this.pan.id !== event.pointerId)) return;
+      this.pointer = {clientX: event.clientX, clientY: event.clientY};
+      const point = this.pointerPoint(event);
+      if (this.pan && point) {
+        const dx = point.x - this.pan.x, dy = point.y - this.pan.y;
         if (Math.hypot(dx, dy) > 4) this.pan.moved = true;
         this.camera.x = this.pan.camera.x + dx;
         this.camera.y = this.pan.camera.y + dy;
-        this.updateCursor();
         this.redraw();
-        return false;
-      };
-      p.mouseReleased = event => {
-        if (!this.pan) return;
-        if (!this.pan.moved && inside(event)) this.onSelect(this.hit(this.world(p.mouseX, p.mouseY)), Boolean(event?.ctrlKey || event?.metaKey));
-        this.pan = null;
-        this.updateCursor();
-      };
-      p.mouseWheel = event => {
-        if (!inside(event)) return;
-        const before = this.world(p.mouseX, p.mouseY);
-        const zoom = Math.max(.01, Math.min(5, this.camera.zoom * Math.exp(-event.deltaY * .001)));
-        this.camera = {zoom, x: p.mouseX - p.width / 2 - before.x * zoom, y: p.mouseY - p.height / 2 - before.y * zoom};
-        this.redraw();
-        return false;
-      };
-    }, this.canvasHost);
+      } else this.updateCursor();
+    }, {signal});
+    this.svg.addEventListener('pointerup', event => {
+      if (!this.pan || this.pan.id !== event.pointerId) return;
+      const moved = this.pan.moved;
+      this.pointer = {clientX: event.clientX, clientY: event.clientY};
+      const point = this.pointerPoint(event);
+      this.cancelPan();
+      if (!moved && this.inside(point)) this.onSelect?.(this.hit(this.world(point.x, point.y)), Boolean(event.ctrlKey || event.metaKey));
+      this.updateCursor();
+    }, {signal});
+    for (const name of ['pointercancel', 'lostpointercapture']) {
+      this.svg.addEventListener(name, event => {
+        if (this.pan?.id === event.pointerId) this.cancelPan();
+      }, {signal});
+    }
+    this.svg.addEventListener('pointerleave', () => {
+      if (!this.pan) { this.pointer = null; this.updateCursor(); }
+    }, {signal});
+    this.svg.addEventListener('wheel', event => {
+      const point = this.pointerPoint(event);
+      if (!this.inside(point)) return;
+      event.preventDefault();
+      this.cancelPan();
+      this.pointer = {clientX: event.clientX, clientY: event.clientY};
+      const before = this.world(point.x, point.y);
+      const zoom = Math.max(.01, Math.min(5, this.camera.zoom * Math.exp(-event.deltaY * .001)));
+      this.camera = {zoom, x: point.x - this.width / 2 - before.x * zoom,
+        y: point.y - this.height / 2 - before.y * zoom};
+      this.redraw();
+    }, {signal, passive: false});
+    window.addEventListener('blur', () => { this.pointer = null; this.cancelPan(); }, {signal});
+    document.fonts?.addEventListener('loadingdone', () => this.redraw(), {signal});
+    document.fonts?.ready.then(() => this.redraw());
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
+    this.resize();
   }
 
   world(x, y) {
-    return {x: (x - this.p.width / 2 - this.camera.x) / this.camera.zoom, y: (y - this.p.height / 2 - this.camera.y) / this.camera.zoom};
+    return {x: (x - this.width / 2 - this.camera.x) / this.camera.zoom,
+      y: (y - this.height / 2 - this.camera.y) / this.camera.zoom};
+  }
+
+  // Map client coordinates through the SVG viewport, including page offsets/scaling.
+  pointerPoint(event) {
+    const matrix = this.svg.getScreenCTM();
+    if (!matrix) return null;
+    const point = this.svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    return point.matrixTransform(matrix.inverse());
+  }
+
+  inside(point) {
+    return point && !this.host.hidden && this.host.clientWidth > 0 && this.host.clientHeight > 0 &&
+      point.x >= 0 && point.y >= 0 && point.x < this.width && point.y < this.height;
+  }
+
+  cancelPan() {
+    const pan = this.pan;
+    this.pan = null;
+    if (pan && this.svg.hasPointerCapture(pan.id)) this.svg.releasePointerCapture(pan.id);
+    this.updateCursor();
   }
 
   updateCursor() {
-    if (!this.canvasHost) return;
-    const {mouseX, mouseY, width, height} = this.p;
-    const inside = !this.host.hidden && mouseX >= 0 && mouseY >= 0 && mouseX < width && mouseY < height;
-    this.canvasHost.style.cursor = this.pan && (this.pan.moved || this.pan.background) ? 'grabbing'
-      : inside && this.hit(this.world(mouseX, mouseY)) ? 'pointer' : 'default';
+    if (this.destroyed) return;
+    const point = this.pointer ? this.pointerPoint(this.pointer) : null;
+    this.svg.style.cursor = this.pan && (this.pan.moved || this.pan.background) ? 'grabbing'
+      : this.inside(point) && this.hit(this.world(point.x, point.y)) ? 'pointer' : 'default';
   }
 
   hit(point) {
@@ -308,17 +357,27 @@ export class NetworkRenderer {
   }
 
   setSelection(selection) { this.selection = selection; this.redraw(); }
-  redraw() { if (this.ready) this.p.redraw(); }
+  redraw() { if (!this.destroyed) this.draw(); }
 
   resize() {
-    if (!this.ready || !this.host.clientWidth || !this.host.clientHeight) return;
-    this.p.resizeCanvas(this.host.clientWidth, this.host.clientHeight, true);
+    if (this.destroyed) return;
+    if (!this.updateSize()) { this.pointer = null; this.cancelPan(); return; }
     if (this.needsFit) this.fit();
     else this.redraw();
   }
 
+  updateSize() {
+    if (!this.host.clientWidth || !this.host.clientHeight) return false;
+    this.width = this.host.clientWidth;
+    this.height = this.host.clientHeight;
+    this.svg.setAttribute('viewBox', `0 0 ${this.width} ${this.height}`);
+    return true;
+  }
+
   fit() {
-    if (!this.ready || !this.host.clientWidth) { this.needsFit = true; return; }
+    if (this.destroyed) return;
+    if (!this.updateSize()) { this.needsFit = true; return; }
+    this.cancelPan();
     this.needsFit = false;
     const points = [...this.geometry.positions.values(), ...[...this.geometry.routes.values()].flat()];
     if (!points.length) { this.camera = {x: 0, y: 0, zoom: 1}; this.redraw(); return; }
@@ -329,18 +388,19 @@ export class NetworkRenderer {
     this.redraw();
   }
 
-  draw(p) {
+  draw() {
     this.labelHits = [];
-    p.background('#f6f8fa');
     const zoom = this.camera.zoom;
-    p.push();
-    p.translate(p.width / 2 + this.camera.x, p.height / 2 + this.camera.y);
-    p.scale(zoom);
+    this.viewport.setAttribute('transform', `translate(${this.width / 2 + this.camera.x} ${this.height / 2 + this.camera.y}) scale(${zoom})`);
+    this.edgeLayer.replaceChildren();
+    this.edgeLabelLayer.replaceChildren();
+    this.nodeLayer.replaceChildren();
+    this.nodeLabelLayer.replaceChildren();
     const selection = Array.isArray(this.selection) ? this.selection : this.selection ? [this.selection] : [];
     const selectedFacts = new Set(selection.map(item => item.factId).filter(Boolean));
     const selectedSubjects = new Set(selection.map(item => item.subjectId).filter(Boolean));
     const activeEdge = edge => selectedFacts.has(edge.factId) || selectedSubjects.has(edge.source) || selectedSubjects.has(edge.target);
-    // Draw selected connections last so they remain visible at crossings.
+    // Keep selected edges above other edges, and all nodes above edges.
     const edges = [...this.graph.edges].sort((a, b) => Number(activeEdge(a)) - Number(activeEdge(b)));
     for (const edge of edges) {
       const path = this.paths.get(edge.id);
@@ -348,64 +408,71 @@ export class NetworkRenderer {
       if (route.length < 2) continue;
       const active = activeEdge(edge);
       const color = active ? '#bd581d' : edge.kind === 'reference' ? '#50869d' : '#91a3af';
-      p.stroke(color); p.strokeWeight((active ? 2.4 : 1) / Math.max(.5, zoom)); p.noFill();
-      strokePath(p.drawingContext, path.commands);
+      const group = svgElement('g', {'data-edge-id': edge.id, 'data-fact-id': edge.factId});
+      group.append(svgElement('path', {d: svgPathData(path.commands), fill: 'none',
+        stroke: color, 'stroke-width': (active ? 2.4 : 1) / Math.max(.5, zoom)}));
       const end = route.at(-1), previous = route.at(-2);
-      const angle = Math.atan2(end.y - previous.y, end.x - previous.x);
-      p.push(); p.translate(end.x, end.y); p.rotate(angle);
-      p.noStroke(); p.fill(color); p.triangle(0, 0, -9, -4, -9, 4); p.pop();
-
+      const angle = Math.atan2(end.y - previous.y, end.x - previous.x) * 180 / Math.PI;
+      group.append(svgElement('polygon', {points: '0,0 -9,-4 -9,4', fill: color,
+        transform: `translate(${end.x} ${end.y}) rotate(${angle})`}));
+      this.edgeLayer.append(group);
     }
-    // Fonts are in world coordinates; divide by camera zoom for fixed screen sizes.
+    const selectedEndpoints = new Set(this.graph.edges.filter(edge => selectedFacts.has(edge.factId)).flatMap(edge => [edge.source, edge.target]));
     const labelScale = this.scaleLabelsWithZoom ? 1 : 1 / zoom;
-    const fontSize = this.propertyLabelSize * labelScale;
-    const nodeFontSize = node => (node.kind === 'subject' ? this.subjectLabelSize : this.valueLabelSize) * labelScale;
-    p.textSize(fontSize);
     const obstacles = [];
     for (const node of this.graph.nodes) {
       const position = this.geometry.positions.get(node.id);
-      obstacles.push({x: position.x - 13, y: position.y - 13, width: 26, height: 26});
-      {
-        p.textSize(nodeFontSize(node));
-        const label = node.label.length > 34 ? node.label.slice(0, 32) + '…' : node.label;
-        obstacles.push({x: position.x + 11, y: position.y - nodeFontSize(node) * .8, width: p.textWidth(label) + 5, height: nodeFontSize(node) * 1.6});
-      }
-    }
-    p.textSize(fontSize);
-    const labelItems = [...edges].reverse().filter(edge => edge.label).map(edge => ({
-      edge, points: this.paths.get(edge.id).points, width: p.textWidth(edge.label),
-    }));
-    p.textAlign(p.CENTER, p.CENTER);
-    for (const label of placeEdgeLabels(labelItems, obstacles, fontSize)) {
-      p.noStroke(); p.fill('#f6f8fa');
-      p.rect(label.box.x, label.box.y, label.box.width, label.box.height, 2);
-      p.fill(activeEdge(label.edge) ? '#9e4214' : '#506171');
-      p.text(label.edge.label, label.x, label.y);
-      this.labelHits.push({box: label.box, selection: {factId: label.edge.factId}});
-    }
-    const selectedEndpoints = new Set(this.graph.edges.filter(edge => selectedFacts.has(edge.factId)).flatMap(edge => [edge.source, edge.target]));
-    for (const node of this.graph.nodes) {
-      const position = this.geometry.positions.get(node.id);
       const active = selectedSubjects.has(node.id) || selectedFacts.has(node.factId) || selectedEndpoints.has(node.id);
-      p.stroke(active ? '#bd581d' : '#fff'); p.strokeWeight(active ? 3 : 1.5);
-      p.fill(node.kind === 'literal' ? '#b8c4ce' : '#287b83');
-      if (node.kind === 'literal') p.rect(position.x - 5, position.y - 5, 10, 10, 2);
-      else p.circle(position.x, position.y, 18);
-      {
-        const label = node.label.length > 34 ? node.label.slice(0, 32) + '…' : node.label;
-        p.textSize(nodeFontSize(node)); p.textAlign(p.LEFT, p.CENTER);
-        p.noStroke(); p.fill('#233b49');
-        p.text(label, position.x + 13, position.y);
-        this.labelHits.push({
-          box: {x: position.x + 11, y: position.y - nodeFontSize(node) * .8,
-            width: p.textWidth(label) + 5, height: nodeFontSize(node) * 1.6},
-          selection: node.factId ? {factId: node.factId} : {subjectId: node.id},
-        });
-      }
+      const shape = node.kind === 'literal'
+        ? svgElement('rect', {x: position.x - 5, y: position.y - 5, width: 10, height: 10, rx: 2})
+        : svgElement('circle', {cx: position.x, cy: position.y, r: 9});
+      shape.setAttribute('data-node-id', node.id);
+      shape.setAttribute('fill', node.kind === 'literal' ? '#b8c4ce' : '#287b83');
+      shape.setAttribute('stroke', active ? '#bd581d' : '#fff');
+      shape.setAttribute('stroke-width', active ? 3 : 1.5);
+      this.nodeLayer.append(shape);
+      obstacles.push({x: position.x - 13, y: position.y - 13, width: 26, height: 26});
+      const fontSize = (node.kind === 'subject' ? this.subjectLabelSize : this.valueLabelSize) * labelScale;
+      const text = svgElement('text', {x: position.x + 13, y: position.y, 'font-size': fontSize,
+        'dominant-baseline': 'central', fill: '#233b49', 'data-node-id': node.id});
+      text.textContent = node.label.length > 34 ? node.label.slice(0, 32) + '\u2026' : node.label;
+      this.nodeLabelLayer.append(text);
+      const bounds = text.getBBox();
+      const box = {x: bounds.x - 2, y: bounds.y - 2, width: bounds.width + 4, height: bounds.height + 4};
+      obstacles.push(box);
+      this.labelHits.push({box, selection: node.factId ? {factId: node.factId} : {subjectId: node.id}});
     }
-    p.pop();
+    const fontSize = this.propertyLabelSize * labelScale;
+    this.measurement.setAttribute('font-size', fontSize);
+    const items = [...edges].reverse().filter(edge => edge.label).map(edge => {
+      this.measurement.textContent = edge.label;
+      return {edge, points: this.paths.get(edge.id).points, width: this.measurement.getComputedTextLength(),
+        height: this.measurement.getBBox().height};
+    });
+    const labelHeight = items.reduce((height, item) => Math.max(height, item.height), fontSize);
+    for (const label of placeEdgeLabels(items, obstacles, labelHeight)) {
+      const {box} = label;
+      const group = svgElement('g', {'data-fact-id': label.edge.factId});
+      group.append(svgElement('rect', {x: box.x, y: box.y, width: box.width, height: box.height,
+        rx: 2, fill: '#f6f8fa'}));
+      const text = svgElement('text', {x: label.x, y: label.y, 'font-size': fontSize,
+        'text-anchor': 'middle', 'dominant-baseline': 'central', fill: activeEdge(label.edge) ? '#9e4214' : '#506171'});
+      text.textContent = label.edge.label;
+      group.append(text);
+      this.edgeLabelLayer.append(group);
+      this.labelHits.push({box, selection: {factId: label.edge.factId}});
+    }
     this.updateCursor();
   }
 
-  destroy() { this.observer.disconnect(); this.sketch.remove(); this.canvasHost.remove(); }
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.events.abort();
+    this.cancelPan();
+    this.observer.disconnect();
+    this.svg.remove();
+    this.paths.clear();
+    this.labelHits = [];
+  }
 }
