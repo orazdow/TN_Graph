@@ -22,7 +22,8 @@ export function normalizeLayout(options = {}) {
     coord: ['simplex', 'greedy', 'quadratic', 'topological'], lane: ['greedy', 'optimal'],
   })) if (!values.includes(settings[key])) throw new Error('Unknown layout ' + key + ': ' + settings[key]);
   for (const key of ['nodeGap', 'rankGap']) {
-    if (!Number.isFinite(settings[key]) || settings[key] < 0 || settings[key] > 300) throw new Error(key + ' must be between 0 and 300');
+    const max = key === 'rankGap' ? 500 : 300;
+    if (!Number.isFinite(settings[key]) || settings[key] < 0 || settings[key] > max) throw new Error(key + ' must be between 0 and ' + max);
   }
   if (typeof settings.autoRankGap !== 'boolean') throw new Error('autoRankGap must be a boolean');
   if (!Number.isInteger(settings.passes) || settings.passes < 1 || settings.passes > 48) throw new Error('Crossing passes must be between 1 and 48');

@@ -97,7 +97,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
                 <label>Layout<select id="layout"><option value="sugiyama">Sugiyama — layered</option><option value="zherebko">Zherebko — linear</option></select></label>
                 <label>Direction<select id="direction"><option value="TB">Top to bottom</option><option value="LR">Left to right</option></select></label>
                 <label>Node separation<input id="node-gap" type="number" required min="0" max="300" value="45" step="5"></label>
-                <label>Rank separation<input id="rank-gap" type="number" required min="0" max="300" value="70" step="5"></label>
+                <label>Rank separation<input id="rank-gap" type="number" required min="0" max="500" value="70" step="5"></label>
               </div>
               <label class="check-option"><input id="auto-rank-gap" type="checkbox" checked> Automatic rank separation</label>
               <p id="rank-gap-status" class="option-help">Adjusts layered spacing to the graph and available space.</p>

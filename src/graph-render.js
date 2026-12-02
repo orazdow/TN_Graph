@@ -159,7 +159,7 @@ export function placeEdgeLabels(items, obstacles, fontSize) {
     for (const segment of segments) {
       const nx = -(segment.b.y - segment.a.y) / segment.length;
       const ny = (segment.b.x - segment.a.x) / segment.length;
-      for (const offset of [fontSize, -fontSize, fontSize * 2.2, -fontSize * 2.2, fontSize * 4, -fontSize * 4]) {
+      for (const offset of [0, fontSize, -fontSize, fontSize * 2.2, -fontSize * 2.2, fontSize * 4, -fontSize * 4]) {
         const x = segment.point.x + nx * offset;
         const y = segment.point.y + ny * offset;
         const box = {x: x - item.width / 2 - 3, y: y - height / 2 - 3, width: item.width + 6, height: height + 6};
