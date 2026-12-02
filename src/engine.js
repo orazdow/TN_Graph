@@ -344,6 +344,12 @@ export function formatValue(value) {
   return String(value.magnitude) + (value.tolerance ? ' +/- ' + value.tolerance : '') + (value.unit ? ' ' + value.unit : '');
 }
 
+// Write filtered facts as standalone TNs, even when imported as continuations.
+export function serializeStatements(facts) {
+  return facts.map(fact => fact.subject + ' has ' + fact.property + ' = ' + formatValue(fact.value) +
+    (fact.tags.length ? ' (' + fact.tags.join(', ') + ')' : '') + ';\n').join('');
+}
+
 // Click replaces the selection; Ctrl-click toggles an item; background clears it.
 export function toggleSelection(selection, item, multiple = false) {
   if (!item) return [];

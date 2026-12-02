@@ -90,6 +90,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
               <div id="inspector"></div>
             </section>
           <section id="layout-panel" class="layout-panel" aria-label="Layout" hidden>
+            <div class="layout-scroll">
             <h2>Layout &amp; appearance</h2><p id="layout-summary">Sugiyama · top to bottom</p>
             <form id="layout-form">
               <div class="layout-grid">
@@ -124,10 +125,12 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
                 <label>Property label size<input id="property-label-size" type="number" required min="7" max="32" value="12"></label>
               </div><label class="check-option"><input id="scale-labels-with-zoom" type="checkbox"> Scale labels with zoom</label></fieldset>
               <fieldset><legend>Export</legend><div class="layout-grid">
+                <label>Type<select id="export-type"><option value="svg">SVG</option><option value="tn">TrueNumbers</option></select></label>
                 <label>SVG interactivity<select id="svg-interactivity"><option value="static">Static</option><option value="interactive" selected>Interactive</option><option value="js-interactive">JS interactive</option></select></label>
               </div></fieldset>
-              <div class="layout-actions"><button id="layout-reset" type="button">Reset layout</button></div>
             </form>
+            </div>
+            <div class="layout-actions"><button id="layout-reset" type="button">Reset layout</button></div>
           </section>
           </div>
         </aside>
@@ -148,7 +151,7 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
     'direction', 'layering', 'decross', 'coord', 'passes', 'node-gap', 'rank-gap', 'auto-rank-gap', 'rank-gap-status',
     'sugiyama-options', 'grid-options', 'longest-option', 'longest-top-down',
     'lane', 'compressed', 'bidirectional', 'lane-top-down', 'edge-style', 'subject-label-size', 'value-label-size', 'property-label-size', 'scale-labels-with-zoom',
-    'svg-interactivity',
+    'export-type', 'svg-interactivity',
   ].map(id => [id, get(id)]));
 
   function setView(view) {

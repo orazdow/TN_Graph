@@ -1,5 +1,5 @@
 // Connect data, filters, graph layout, and the workbench UI.
-import {Engine, selectFacts, groupFacts, factFieldKey, matchesFactFilters, toggleFactFilter, toggleSelection, toggleStatementSelection, factsForSelection} from './engine.js';
+import {Engine, selectFacts, groupFacts, factFieldKey, matchesFactFilters, toggleFactFilter, toggleSelection, toggleStatementSelection, factsForSelection, serializeStatements} from './engine.js';
 import {createGraph, NetworkRenderer} from './graph-render.js';
 import {DEFAULT_LAYOUT, normalizeLayout, requestLayout} from './layout.js';
 import {createUI, renderSources, renderFilterOptions, renderTable, renderInspector, renderSubjectInspector, renderSelectionInspector, renderStatements} from './ui.js';
@@ -189,7 +189,7 @@ ui.sample.addEventListener('click', async () => {
     const response = await fetch(DEFAULT_SAMPLE);
     if (!response.ok) throw new Error('Cannot load sample: HTTP ' + response.status);
     const sample = await response.json();
-    engine.add(sample, {name: sample.name ?? 'Sample'});
+    engine.add(sample, {name: DEFAULT_SAMPLE.split('/').pop()});
     page = 0;
     showError();
     await render();
@@ -259,7 +259,7 @@ function applyLayout({appearanceOnly = false, preserveCamera = false} = {}) {
   else render({preserveCamera});
 }
 ui['layout-form'].addEventListener('input', event => {
-  if (event.target.id === 'svg-interactivity') return;
+  if (['export-type', 'svg-interactivity'].includes(event.target.id)) return;
   clearTimeout(layoutTimer);
   const appearanceOnly = ['edge-style', 'subject-label-size', 'value-label-size',
     'property-label-size', 'scale-labels-with-zoom'].includes(event.target.id);
@@ -286,29 +286,40 @@ ui['statement-modes'].addEventListener('click', event => {
   renderSelection();
 });
 ui.fit.addEventListener('click', () => network.fit());
+async function saveExport(content, {extension, type, description, name = 'tn-graph.' + extension}) {
+  const blob = new Blob([content], {type});
+  if (window.showSaveFilePicker) {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: name,
+      types: [{description, accept: {[type]: ['.' + extension]}}],
+    });
+    const file = await handle.createWritable();
+    await file.write(blob);
+    await file.close();
+  } else {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
 ui['export-graph'].addEventListener('click', async () => {
   try {
-    const blob = new Blob([network.serializeSvg(ui['svg-interactivity'].value)], {type: 'image/svg+xml'});
-    if (window.showSaveFilePicker) {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: 'tn-graph.svg',
-        types: [{description: 'SVG image', accept: {'image/svg+xml': ['.svg']}}],
-      });
-      const file = await handle.createWritable();
-      await file.write(blob);
-      await file.close();
+    if (ui['export-type'].value === 'tn') {
+      const source = facts[0]?.sourceName ?? snapshot.sources[0]?.name ?? 'truenumbers';
+      const filtered = Boolean(ui.query.value.trim()) || Object.values(filterChoices).some(choices => choices !== null);
+      const name = source.replace(/\.(json|tn)$/i, '') + (filtered ? '-filtered' : '') + '.tn';
+      await saveExport(serializeStatements(facts), {name, extension: 'tn', type: 'text/plain', description: 'TrueNumbers statements'});
     } else {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'tn-graph.svg';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await saveExport(network.serializeSvg(ui['svg-interactivity'].value), {extension: 'svg', type: 'image/svg+xml', description: 'SVG image'});
     }
   } catch (error) {
-    if (error.name !== 'AbortError') showError('Cannot export SVG: ' + error.message);
+    if (error.name !== 'AbortError') showError('Cannot export: ' + error.message);
   }
 });
 let resizeTimer;

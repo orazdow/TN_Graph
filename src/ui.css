@@ -44,7 +44,7 @@ button, select, input[type="search"] {
 button, select { cursor: pointer; }
 button:hover { background: #edf5f5; }
 button:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 2px solid #287b83; outline-offset: 3px; }
+:focus-visible { outline: 2px solid #287b83; outline-offset: -2px; }
 button.primary { background: #236f75; color: #fff; border-color: #236f75; font-weight: 600; }
 button.primary:hover { background: #1d6065; }
 .sources-bar {
@@ -173,9 +173,10 @@ select:disabled { cursor: default; opacity: .5; }
 #network .empty-state { position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none; }
 .fact-card { display: block; width: 100%; text-align: left; font-size: 12px; padding: 9px; margin-top: 8px; overflow-wrap: anywhere; }
 
-.layout-panel { padding: 16px; background: #fbfcfd; }
+.layout-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #fbfcfd; }
+.layout-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
 #layout-summary { margin: -7px 0 16px; font-size: 12px; color: #71848e; }
-#layout-form { padding: 0; }
+#layout-form { padding: 0 0 30px; }
 .layout-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .layout-grid label { display: flex; flex-direction: column; gap: 5px; color: #506171; font-size: 12px; }
 .layout-grid select, .layout-grid input { font: inherit; max-width: none; width: 100%; min-width: 0; border: 1px solid #cbd7dc; border-radius: 5px; padding: 7px 9px; background: #fff; color: #344e5a; }
@@ -185,8 +186,8 @@ select:disabled { cursor: default; opacity: .5; }
 .option-help { font-size: 11px; margin-top: 10px; }
 .check-option, .check-options { font-size: 12px; margin-top: 12px; }
 .check-options { display: flex; flex-wrap: wrap; gap: 12px; }
-.layout-actions { display: flex; gap: 10px; margin-top: 16px; }
-.layout-actions button { font-size: 12px; }
+.layout-actions { display: flex; flex-shrink: 0; gap: 10px; padding: 9px 16px; background: #fff; border-top: 1px solid #e2e8ed; }
+.layout-actions button { font-size: 12px; padding: 5px 8px; }
 #layout-status { margin-top: 12px; color: #637681; font-size: 12px; }
 
 
@@ -201,7 +202,6 @@ select:disabled { cursor: default; opacity: .5; }
 .sidebar-content { flex: 1; min-height: 0; overflow-y: auto; }
 #inspector-panel { padding: 16px; }
 .check-options { flex-direction: column; gap: 8px; }
-.layout-actions { position: sticky; bottom: -16px; padding: 12px 0; background: #fbfcfd; border-top: 1px solid #e2e8ed; }
 @media (max-width: 700px) { .sidebar { height: 540px; } }
 
 #inspector { margin-top: 14px; }

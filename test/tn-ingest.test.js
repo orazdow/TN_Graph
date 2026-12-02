@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {Engine, TnParse, groupFacts, factFieldKey} from '../src/engine.js';
+import {Engine, TnParse, groupFacts, factFieldKey, serializeStatements} from '../src/engine.js';
 import {createGraph} from '../src/graph-render.js';
 
 test('every bundled TN file imports the same assertions and references as its JSON companion', () => {
@@ -15,6 +15,8 @@ test('every bundled TN file imports the same assertions and references as its JS
     engine.add(text, {name: filename, format: 'tn'});
     const parsed = engine.getCollection();
     assert.deepEqual(parsed.facts.map(key).sort(), native.facts.map(key).sort(), filename);
+    const exported = TnParse.parseStatements(serializeStatements(parsed.facts));
+    assert.deepEqual(exported.facts.map(key).sort(), parsed.facts.map(key).sort(), filename + ' export');
     assert.deepEqual(parsed.subjects.map(s => s.phrase).sort(), native.subjects.map(s => s.phrase).sort(), filename);
     engine.add(json, {name: 'JSON companion'});
     const combined = engine.getCollection();
@@ -27,6 +29,17 @@ test('every bundled TN file imports the same assertions and references as its JS
       assert.ok(graph.edges.every(edge => endpoints.has(edge.source) && endpoints.has(edge.target)));
     }
   }
+});
+
+test('filtered TN export makes continuations independent and preserves typed values and tags', () => {
+  const data = TnParse.parseStatements('plate has area = 38m^2; and has mass = 12 +/- 0.5 kg (measured);\nbolt has note = "first; second\\nline";\nplate has fastener = bolt;');
+  const filtered = data.facts.slice(1);
+  const text = serializeStatements(filtered);
+  assert.ok(text.startsWith('plate has mass = '));
+  assert.ok(!text.includes('has area'));
+  const key = fact => [fact.subject, fact.property, factFieldKey(fact, 'value'), fact.tags];
+  assert.deepEqual(TnParse.parseStatements(text).facts.map(key), filtered.map(key));
+  assert.equal(serializeStatements([]), '');
 });
 
 test('phrase references resolve forward, across imports, and to subjects with no facts', () => {
