@@ -65,7 +65,6 @@ export function createUI(host, {onViewChange = () => {}, onExpandChange = () => 
               <option value="references">Reference connectivity</option>
               <option value="all" selected>All values</option>
               <option value="facts">Fact graph</option>
-              <option value="facts-references">Fact graph + references</option>
             </select>
             <button id="layout-toggle" type="button" aria-label="Layout and appearance" title="Layout and appearance" aria-pressed="false" aria-controls="layout-panel"><span aria-hidden="true">&#9881;</span></button>
           </div>

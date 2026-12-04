@@ -84,7 +84,7 @@ function fixture() {
   const graph = {nodes: [{id: 's', kind: 'subject', label: 'Ship'}, {id: 't', kind: 'subject', label: 'Company'},
     {id: 'v', kind: 'literal', factId: 'f', label: '25 mm'}], edges: [
     {id: 'f', factId: 'f', source: 's', target: 'v', label: 'length'},
-    {id: 'r', factId: 'f', source: 'v', target: 't', kind: 'reference'},
+    {id: 'r', factId: 'f', source: 'v', target: 't'},
     {id: 'g', factId: 'g', source: 's', target: 't', label: 'owner'},
   ]};
   const positions = new Map([['s', {x: -100, y: -50}], ['v', {x: 0, y: 50}], ['t', {x: 100, y: 100}]]);
@@ -130,7 +130,7 @@ test('SVG shapes use the existing paths, colors, node dimensions, and directed a
     assert.equal(path.namespaceURI, SVG_NAMESPACE);
     assert.equal(path.getAttribute('d'), svgPathData(renderer.paths.get(edge.id).commands));
     assert.equal(path.getAttribute('fill'), 'none');
-    const color = edge.kind === 'reference' ? '#50869d' : '#91a3af';
+    const color = '#91a3af';
     assert.equal(path.getAttribute('stroke'), color);
     assert.equal(arrow.getAttribute('fill'), color);
     assert.equal(arrow.getAttribute('points'), '0,0 -9,-4 -9,4');
@@ -161,7 +161,7 @@ test('selection recolors SVG shapes and puts selected edges last without changin
   renderer.setSelection({subjectId: 's'});
   assert.equal(shape(renderer, 's').getAttribute('stroke-width'), '3');
   assert.equal(shape(renderer, 'v').getAttribute('stroke'), '#fff');
-  assert.equal(edgeGroup(renderer, 'r').children[0].getAttribute('stroke'), '#50869d');
+  assert.equal(edgeGroup(renderer, 'r').children[0].getAttribute('stroke'), '#91a3af');
   renderer.setSelection([{subjectId: 's'}, {factId: 'f'}]);
   assert.equal(shape(renderer, 't').getAttribute('stroke'), '#bd581d');
   renderer.setSelection(null);

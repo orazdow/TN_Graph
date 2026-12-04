@@ -23,7 +23,7 @@ test('every bundled TN file imports the same assertions and references as its JS
     const grouped = groupFacts(combined.facts);
     assert.equal(grouped.length, json.length, filename);
     assert.ok(grouped.every(fact => fact.occurrenceCount === 2), filename);
-    for (const view of ['references', 'all', 'facts', 'facts-references']) {
+    for (const view of ['references', 'all', 'facts']) {
       const graph = createGraph(parsed, parsed.facts, {view, includeLiterals: view === 'all'});
       const endpoints = new Set(graph.nodes.map(node => node.id));
       assert.ok(graph.edges.every(edge => endpoints.has(edge.source) && endpoints.has(edge.target)));

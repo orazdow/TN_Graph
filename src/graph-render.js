@@ -2,8 +2,7 @@ import {formatValue} from './engine.js';
 
 /** A derived view: fact IDs survive; source assertions are never modified. */
 export function createGraph(snapshot, facts, {includeLiterals = false, view = 'network', referenceProperties = null} = {}) {
-  const referenceLinks = view === 'facts-references';
-  const factView = view === 'facts' || referenceLinks;
+  const factView = view === 'facts';
   const used = new Set();
   const edges = [];
   const literals = [];
@@ -11,15 +10,13 @@ export function createGraph(snapshot, facts, {includeLiterals = false, view = 'n
     const connected = fact.targetId && (!referenceProperties || referenceProperties.has(fact.property));
     used.add(fact.subjectId);
     // Keep reference-only entities only when this view connects to them.
-    if (connected && (!factView || referenceLinks)) used.add(fact.targetId);
+    if (connected && !factView) used.add(fact.targetId);
     if (!factView && !connected && !includeLiterals) continue;
     const localValue = factView || !connected;
     const target = localValue ? JSON.stringify([factView ? 'value' : 'literal', fact.id]) : fact.targetId;
     if (localValue) literals.push({id: target, label: formatValue(fact.value),
       kind: 'literal', factId: fact.id, ...(factView ? {groupId: fact.subjectId} : {})});
     edges.push({id: fact.id, factId: fact.id, source: fact.subjectId, target, label: fact.property});
-    if (referenceLinks && connected) edges.push({id: JSON.stringify(['reference', fact.id]),
-      factId: fact.id, source: target, target: fact.targetId, label: '', kind: 'reference'});
   }
   const nodes = snapshot.subjects.filter(subject => used.has(subject.id))
     .map(subject => ({id: subject.id, label: subject.phrase, kind: 'subject', ...(factView ? {groupId: subject.id} : {})}));
@@ -82,18 +79,6 @@ export function buildEdgePaths(graph, geometry, style) {
   for (const group of groups.values()) group.forEach((edge, index) => {
     const start = geometry.positions.get(edge.source), end = geometry.positions.get(edge.target);
     let route = geometry.routes.get(edge.id);
-    if (edge.kind === 'reference' && edge.source !== edge.target) {
-      const dx = end.x - start.x, dy = end.y - start.y, length = Math.hypot(dx, dy) || 1;
-      const orientation = edge.source < edge.target ? 1 : -1;
-      const offset = (index - (group.length - 1) / 2) * Math.min(4, 12 / Math.max(1, group.length - 1)) * orientation;
-      const sourceRadius = nodeKinds.get(edge.source) === 'literal' ? 6 : 10;
-      const targetRadius = nodeKinds.get(edge.target) === 'literal' ? 6 : 10;
-      const point = (node, distance) => ({x: node.x + (dx * distance - dy * offset) / length,
-        y: node.y + (dy * distance + dx * offset) / length});
-      paths.set(edge.id, makePath([point(start, Math.sqrt(sourceRadius ** 2 - offset ** 2)),
-        point(end, -Math.sqrt(targetRadius ** 2 - offset ** 2))], 'straight'));
-      return;
-    }
     if (style === 'straight' && edge.source !== edge.target) {
       const dx = end.x - start.x, dy = end.y - start.y, length = Math.hypot(dx, dy) || 1;
       const orientation = edge.source < edge.target ? 1 : -1;
@@ -245,10 +230,9 @@ function addSvgInteractions(svg, graph, selection, zoom, scripted = false) {
         const hitArea = svgElement('path', {d: path.getAttribute('d'), fill: 'none', stroke: 'transparent',
           'stroke-width': 8, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'stroke'});
         link.insertBefore(hitArea, element);
-        const color = graph.edges.find(edge => edge.id === element.getAttribute('data-edge-id')).kind === 'reference' ? '#50869d' : '#91a3af';
-        path.setAttribute('stroke', color);
+        path.setAttribute('stroke', '#91a3af');
         path.setAttribute('stroke-width', 1 / Math.max(.5, zoom));
-        element.querySelector('polygon').setAttribute('fill', color);
+        element.querySelector('polygon').setAttribute('fill', '#91a3af');
       } else element.querySelector('text').setAttribute('fill', '#506171');
     }
   }
@@ -609,7 +593,7 @@ export class NetworkRenderer {
       const route = path.points;
       if (route.length < 2) continue;
       const active = activeEdge(edge);
-      const color = active ? '#bd581d' : edge.kind === 'reference' ? '#50869d' : '#91a3af';
+      const color = active ? '#bd581d' : '#91a3af';
       const group = svgElement('g', {'data-edge-id': edge.id, 'data-fact-id': edge.factId});
       group.append(svgElement('path', {d: svgPathData(path.commands), fill: 'none',
         stroke: color, 'stroke-width': (active ? 2.4 : 1) / Math.max(.5, zoom)}));

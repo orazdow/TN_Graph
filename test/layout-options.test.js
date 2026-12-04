@@ -104,7 +104,7 @@ test('automatic rank separation opens up bike while keeping the small sample com
   const bike = createGraph(data, data.facts, {view: 'all', includeLiterals: true});
   const adjusted = computeLayout(bike, {}, {width: 1000, height: 480});
   assert.ok(adjusted.settings.rankGap >= 230 && adjusted.settings.rankGap <= 245);
-  for (const view of ['all', 'references', 'facts', 'facts-references']) {
+  for (const view of ['all', 'references', 'facts']) {
     const graph = createGraph(data, data.facts, {view, includeLiterals: view === 'all'});
     const baseline = computeLayout(graph, {autoRankGap: false});
     const automatic = computeLayout(graph, {}, viewport);
@@ -127,7 +127,7 @@ test('manual node separation changes width without increasing automatic rank sep
   engine.add(readFileSync(new URL('../samples/bike.tn', import.meta.url), 'utf8'));
   const data = engine.getCollection();
   const viewport = {width: 1000, height: 480};
-  for (const view of ['all', 'references', 'facts', 'facts-references']) {
+  for (const view of ['all', 'references', 'facts']) {
     const graph = createGraph(data, data.facts, {view, includeLiterals: view === 'all'});
     const narrow = computeLayout(graph, {nodeGap: 15}, viewport);
     const wide = computeLayout(graph, {nodeGap: 200}, viewport);
