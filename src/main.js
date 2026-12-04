@@ -148,8 +148,7 @@ async function render({preserveCamera = false} = {}) {
   if (selection.length < 2 || !factIds.has(inspectedFactId)) inspectedFactId = null;
   renderSources(ui.datasets, snapshot.sources, sourceId => { engine.remove(sourceId); render(); });
   const graph = createGraph(snapshot, facts, {view: ui['network-view'].value, includeLiterals: ui['network-view'].value === 'all',
-    referenceProperties,
-    filtered: Boolean(ui.query.value) || Object.values(filterChoices).some(choices => choices !== null)});
+    referenceProperties});
   renderSelection();
   const [subjectCount, propertyCount, valueCount] = ['subject', 'property', 'value']
     .map(field => new Set(facts.map(fact => factFieldKey(fact, field))).size);

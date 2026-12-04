@@ -42,6 +42,41 @@ test('reference-property choices reduce connectivity while retaining local value
   assert.deepEqual(data, before);
 });
 
+test('reference-only entities disappear when no displayed edge needs them', () => {
+  const engine = new Engine();
+  engine.add(`house has pet = harriet;
+house has pet = pauline;
+pauline has type = dog;
+harriet has type = cat;
+pauline has genus = mammal;
+harriet has genus = mammal;`);
+  const data = engine.getCollection(), before = structuredClone(data);
+  const subjectLabels = graph => graph.nodes.filter(node => node.kind === 'subject').map(node => node.label).sort();
+  const owners = ['harriet', 'house', 'pauline'];
+  for (const view of ['references', 'all', 'facts', 'facts-references']) {
+    for (const referenceProperties of [null, new Set(['pet', 'type']), new Set()]) {
+      const graph = createGraph(data, data.facts, {view, includeLiterals: view === 'all', referenceProperties});
+      const targets = view === 'facts' ? [] : referenceProperties === null ? ['cat', 'dog', 'mammal']
+        : referenceProperties.size ? ['cat', 'dog'] : [];
+      assert.deepEqual(subjectLabels(graph), [...owners, ...targets].sort());
+      const nodes = new Set(graph.nodes.map(node => node.id));
+      assert.ok(graph.edges.every(edge => nodes.has(edge.source) && nodes.has(edge.target)));
+      const geometry = computeLayout(graph);
+      assert.equal(geometry.positions.size, graph.nodes.length);
+      assert.equal(geometry.routes.size, graph.edges.length);
+      if (view !== 'references') {
+        assert.equal(graph.edges.filter(edge => edge.kind !== 'reference').length, 6);
+      }
+      if (view === 'all' && referenceProperties?.size === 2) {
+        assert.equal(graph.nodes.filter(node => node.kind === 'literal' && node.label === 'mammal').length, 2);
+      }
+      if (view === 'facts') assert.equal(graph.nodes.filter(node => node.kind === 'literal').length, 6);
+    }
+  }
+  assert.equal(createGraph(data, []).nodes.length, 0);
+  assert.deepEqual(data, before);
+});
+
 test('reference view retains parallel edges, cycles, self-links, and disconnected subjects', () => {
   const data = snapshot(), before = structuredClone(data), graph = createGraph(data, data.facts);
   assert.equal(graph.nodes.length, 3);
@@ -63,13 +98,13 @@ test('literal nodes are fact-specific and toggling them never changes visible fa
 
 test('filtered graph contains matching subjects and targets, including literal-only subjects', () => {
   const data = snapshot();
-  const owners = createGraph(data, selectFacts(data, {property: 'owner'}), {filtered: true});
+  const owners = createGraph(data, selectFacts(data, {property: 'owner'}));
   assert.equal(owners.nodes.length, 2);
   assert.equal(owners.edges.length, 2);
-  const masses = createGraph(data, selectFacts(data, {property: 'mass'}), {filtered: true});
+  const masses = createGraph(data, selectFacts(data, {property: 'mass'}));
   assert.equal(masses.nodes.length, 1);
   assert.equal(masses.edges.length, 0);
-  assert.equal(createGraph(data, [], {filtered: true}).nodes.length, 0);
+  assert.equal(createGraph(data, []).nodes.length, 0);
 });
 
 for (const [name, compute] of [['layered', layeredLayout], ['circular', circularLayout]]) {
@@ -135,8 +170,8 @@ test('fact graph keeps every assertion local to its subject, including reference
     targets.add(value.id);
     if (fact.targetId) assert.equal(value.label, fact.value.subject);
   }
-  const owners = createGraph(data, selectFacts(data, {property: 'owner'}), {view: 'facts', filtered: true});
-  assert.equal(owners.nodes.filter(node => node.kind === 'subject').length, 2);
+  const owners = createGraph(data, selectFacts(data, {property: 'owner'}), {view: 'facts'});
+  assert.equal(owners.nodes.filter(node => node.kind === 'subject').length, 1);
   assert.deepEqual(data, before);
   for (const algorithm of ['sugiyama', 'zherebko', 'grid']) {
     for (const direction of ['TB', 'BT', 'LR', 'RL']) {
@@ -188,12 +223,13 @@ test('reference overlay preserves the exact fact layout and connects local value
       assert.deepEqual(paths.get(edge.id).commands.map(command => command[0]), ['M', 'L']);
     }
   }
-  const filtered = createGraph(data, selectFacts(data, {property: 'owner'}), {view: 'facts-references', filtered: true});
+  const filtered = createGraph(data, selectFacts(data, {property: 'owner'}), {view: 'facts-references'});
   assert.equal(filtered.nodes.filter(node => node.kind === 'subject').length, 2, 'include reference target roots even without matching outgoing facts');
   assert.equal(computeLayout(filtered).positions.size, filtered.nodes.length);
   const owners = selectFacts(data, {property: 'owner'});
-  const filteredPlain = createGraph(data, owners, {view: 'facts', filtered: true});
-  assert.deepEqual(computeLayout(filtered).positions, computeLayout(filteredPlain).positions);
+  const filteredPlain = createGraph(data, owners, {view: 'facts'});
+  assert.equal(filteredPlain.nodes.filter(node => node.kind === 'subject').length, 1);
+  assert.equal(computeLayout(filteredPlain).positions.size, filteredPlain.nodes.length);
   assert.deepEqual(data, before);
 });
 

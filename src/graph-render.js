@@ -1,7 +1,7 @@
 import {formatValue} from './engine.js';
 
 /** A derived view: fact IDs survive; source assertions are never modified. */
-export function createGraph(snapshot, facts, {includeLiterals = false, filtered = false, view = 'network', referenceProperties = null} = {}) {
+export function createGraph(snapshot, facts, {includeLiterals = false, view = 'network', referenceProperties = null} = {}) {
   const referenceLinks = view === 'facts-references';
   const factView = view === 'facts' || referenceLinks;
   const used = new Set();
@@ -10,8 +10,8 @@ export function createGraph(snapshot, facts, {includeLiterals = false, filtered 
   for (const fact of facts) {
     const connected = fact.targetId && (!referenceProperties || referenceProperties.has(fact.property));
     used.add(fact.subjectId);
-    // Reserve the same subject groups in both fact views, regardless of overlays.
-    if (fact.targetId && (factView || connected)) used.add(fact.targetId);
+    // Keep reference-only entities only when this view connects to them.
+    if (connected && (!factView || referenceLinks)) used.add(fact.targetId);
     if (!factView && !connected && !includeLiterals) continue;
     const localValue = factView || !connected;
     const target = localValue ? JSON.stringify([factView ? 'value' : 'literal', fact.id]) : fact.targetId;
@@ -21,7 +21,7 @@ export function createGraph(snapshot, facts, {includeLiterals = false, filtered 
     if (referenceLinks && connected) edges.push({id: JSON.stringify(['reference', fact.id]),
       factId: fact.id, source: target, target: fact.targetId, label: '', kind: 'reference'});
   }
-  const nodes = snapshot.subjects.filter(subject => !filtered || used.has(subject.id))
+  const nodes = snapshot.subjects.filter(subject => used.has(subject.id))
     .map(subject => ({id: subject.id, label: subject.phrase, kind: 'subject', ...(factView ? {groupId: subject.id} : {})}));
   return {nodes: [...nodes, ...literals], edges, ...(factView ? {projection: 'facts'} : {})};
 }
